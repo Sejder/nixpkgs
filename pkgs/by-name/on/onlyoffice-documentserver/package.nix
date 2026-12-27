@@ -48,6 +48,19 @@ let
     tag = "v10.0.0.176";
     hash = "sha256-6cLHe/HYZYGnDrbyYGY6aERXzH74cbkmTcS3A4wzmtU=";
   };
+  # buffer-equal-constant-time 1.0.1 crashes on Node.js >= 25 where buffer.SlowBuffer was removed
+  patchBufferEqualConstantTime = path: ''
+    substituteInPlace ${path} \
+      --replace-fail \
+        "Buffer.prototype.equal = SlowBuffer.prototype.equal =" \
+        "Buffer.prototype.equal = (SlowBuffer ? SlowBuffer.prototype : {}).equal =" \
+      --replace-fail \
+        "var origSlowBufEqual = SlowBuffer.prototype.equal;" \
+        "var origSlowBufEqual = SlowBuffer && SlowBuffer.prototype.equal;" \
+      --replace-fail \
+        "SlowBuffer.prototype.equal = origSlowBufEqual;" \
+        "if (SlowBuffer) SlowBuffer.prototype.equal = origSlowBufEqual;"
+  '';
   common = buildNpmPackage (finalAttrs: {
     name = "onlyoffice-server-Common";
     src = server-src;
@@ -59,6 +72,7 @@ let
       sed -e "s/^const buildVersion = '[0-9.]*'/const buildVersion = '${version}'/" -i sources/commondefines.js
     '';
     postInstall = ''
+      ${patchBufferEqualConstantTime "$out/lib/node_modules/common/node_modules/buffer-equal-constant-time/index.js"}
       ln -s $out/lib/node_modules/common $out/lib/node_modules/Common
     '';
   });
@@ -76,6 +90,7 @@ let
     npmFlags = [ "--loglevel=verbose" ];
     dontNpmBuild = true;
     postInstall = ''
+      ${patchBufferEqualConstantTime "$out/lib/node_modules/coauthoring/node_modules/buffer-equal-constant-time/index.js"}
       # it would be neater if this were a 'ln -s', but this is not possible
       # because common/sources/notificationService.js has a circular dependency
       # back on DocService

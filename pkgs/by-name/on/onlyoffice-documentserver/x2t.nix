@@ -1,4 +1,5 @@
 {
+  abseil-cpp,
   autoconf,
   automake,
   boost,
@@ -7,6 +8,7 @@
   glibc,
   harfbuzz,
   libheif,
+  libhwy,
   nixosTests,
   optipng,
   x265,
@@ -19,7 +21,9 @@
   python3,
   qt5,
   runCommand,
+  simdutf,
   stdenv,
+  temporal_capi,
   writers,
   writeScript,
   onlyoffice-documentserver,
@@ -49,6 +53,23 @@ let
     "QMAKE_LFLAGS+=-licuuc"
     "QMAKE_LFLAGS+=-licudata"
     "QMAKE_LFLAGS+=-L${icu}/lib"
+  ];
+  # Shared libraries that nodejs-slim.libv8 is built against
+  v8BuildInputs = [
+    abseil-cpp
+    libhwy
+    simdutf
+    temporal_capi
+  ];
+  v8PkgConfigLibs = [
+    "absl_flat_hash_map"
+    "absl_flat_hash_set"
+    "absl_str_format"
+    "absl_synchronization"
+    "absl_throw_delegate"
+    "libhwy"
+    "simdutf"
+    "temporal_capi"
   ];
   # see DocumentServer/core/Common/3dParty/html/fetch.py
   gumbo-parser-src = fetchFromGitHub {
@@ -879,6 +900,10 @@ let
     '';
   };
   allthemesgen = buildCoreComponent "DesktopEditor/allthemesgen" {
+    nativeBuildInputs = [
+      qmake
+      pkg-config
+    ];
     buildInputs = [
       unicodeConverter
       kernel
@@ -889,7 +914,8 @@ let
       pdffile
       xpsfile
       djvufile
-    ];
+    ]
+    ++ v8BuildInputs;
     qmakeFlags =
       qmakeFlags
       ++ icuQmakeFlags
@@ -907,7 +933,7 @@ let
         --replace-fail "CONFIG += plugin" ""
 
       echo "LIBS += -L${openssl'.out}/lib -lcrypto" >> $BUILDRT/DesktopEditor/allthemesgen/allthemesgen.pro
-      echo "LIBS += -L${nodejs-slim.libv8}/lib -lv8 -pthread" >> $BUILDRT/DesktopEditor/allthemesgen/allthemesgen.pro
+      echo "LIBS += -L${nodejs-slim.libv8}/lib -lv8 -pthread -Wl,--push-state,--as-needed $(pkg-config --libs ${lib.concatStringsSep " " v8PkgConfigLibs}) -Wl,--pop-state" >> $BUILDRT/DesktopEditor/allthemesgen/allthemesgen.pro
     '';
     dontStrip = true;
     installPhase = ''
@@ -943,6 +969,10 @@ buildCoreComponent "X2tConverter/build/Qt" {
   pname = "x2t";
   inherit version;
 
+  nativeBuildInputs = [
+    qmake
+    pkg-config
+  ];
   buildInputs = [
     unicodeConverter
     kernel
@@ -975,7 +1005,8 @@ buildCoreComponent "X2tConverter/build/Qt" {
     odfformatlib
     starmath
     ooxmlsignature
-  ];
+  ]
+  ++ v8BuildInputs;
   qmakeFlags =
     qmakeFlags
     ++ icuQmakeFlags
@@ -993,7 +1024,7 @@ buildCoreComponent "X2tConverter/build/Qt" {
       --replace-fail "CONFIG += shared" "CONFIG += staticlib" \
       --replace-fail "CONFIG += plugin" ""
 
-    echo "LIBS += -L${nodejs-slim.libv8}/lib -lv8 -pthread" >> $BUILDRT/X2tConverter/build/Qt/X2tConverter.pro
+    echo "LIBS += -L${nodejs-slim.libv8}/lib -lv8 -pthread -Wl,--push-state,--as-needed $(pkg-config --libs ${lib.concatStringsSep " " v8PkgConfigLibs}) -Wl,--pop-state" >> $BUILDRT/X2tConverter/build/Qt/X2tConverter.pro
     echo "LIBS += -L${openssl'.out}/lib -lcrypto" >> $BUILDRT/X2tConverter/build/Qt/X2tConverter.pro
 
     # (not as patch because of line endings)
